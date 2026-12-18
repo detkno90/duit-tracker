@@ -134,6 +134,7 @@ const month = () => $("month").value;
 const inMonth = m => entries.filter(e => e.date.slice(0,7) === m);
 
 function render(){
+  ensure(month());
   const m = month(), list = inMonth(m).sort((a,b) => a.date.localeCompare(b.date));
   const sum = t => list.filter(e => e.type === t).reduce((s,e) => s + e.amount, 0);
   const inc = sum("income"), bill = sum("bill"), food = sum("food"), sav = sum("saving"), oth = sum("other");
@@ -147,11 +148,33 @@ function render(){
   const stat = (label, v, c) => '<div class="stat" style="border-color:' + c + '"><b>' + rm(v) + '</b><span>' + label + '</span></div>';
   $("stats").innerHTML = stat("Income", inc, "var(--green)") + stat("Monthly bills (overhead)", bill, "var(--red)") + stat("Food and groceries", food, "var(--amber)") + stat("Savings", sav, "var(--blue)") + stat("Other spending", oth, "var(--mute)");
   $("rows").innerHTML = list.length ? list.map(e =>
-    "<tr><td>" + e.date.slice(8) + "/" + e.date.slice(5,7) + "</td><td><span class='tag'>" + TYPES[e.type] + (e.rec ? " · repeats" : "") + "</span></td><td>" + esc(e.name) + "</td><td class='n " + (e.type === "income" ? "pos" : "") + "'>" + rm(e.amount) + "</td><td class='n'><button class='x' data-id='" + e.id + "' aria-label='Delete entry'>✕</button></td></tr>"
+    "<tr><td>" + e.date.slice(8) + "/" + e.date.slice(5,7) + "</td><td>" + TYPES[e.type] + " <button class='x' style='color:" + (e.rec ? "var(--green)" : "var(--mute)") + "' data-rec='" + e.id + "' title='Tap to turn monthly repeat on or off'>" + (e.rec ? "↻ repeats" : "no repeat") + "</button></td><td>" + esc(e.name) + "</td><td class='n " + (e.type === "income" ? "pos" : "") + "'>" + rm(e.amount) + "</td><td class='n'><button class='x' style='color:var(--ink)' data-edit='" + e.id + "' aria-label='Edit entry'>✎</button> <button class='x' data-id='" + e.id + "' aria-label='Delete entry'>✕</button></td></tr>"
   ).join("") : "<tr><td colspan='5' class='msg'>No entries yet. Add your income and monthly bills above to start.</td></tr>";
 }
 function esc(s){ return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+
+// Auto carry-forward: repeating entries flow into this and future months
+let gen = [];
+try { gen = JSON.parse(localStorage.getItem("duit-gen") || "[]"); } catch(e) { gen = []; }
+const addM = (m, n) => { const [y,mo] = m.split("-").map(Number); return iso(new Date(y, mo-1+n, 1)).slice(0,7); };
+function fill(k){
+  if (gen.includes(k)) return;
+  gen.push(k);
+  if (inMonth(k).length) return;
+  const [y,mo] = k.split("-").map(Number), dim = new Date(y, mo, 0).getDate();
+  inMonth(addM(k,-1)).filter(e => e.rec).forEach(e => {
+    entries.push({...e, id:uid(), date: k + "-" + String(Math.min(parseInt(e.date.slice(8)), dim)).padStart(2,"0")});
+  });
+}
+function ensure(m){
+  const start = iso(today).slice(0,7);
+  if (m < start) return;
+  for (let k = start, i = 0; k <= m && i < 60; k = addM(k,1), i++) fill(k);
+  save(); try { localStorage.setItem("duit-gen", JSON.stringify(gen)); } catch(e){}
+}
+$("rec").checked = true;
+$("type").onchange = () => { $("rec").checked = $("type").value === "bill"; };
 
 $("add").onclick = () => {
   const amount = parseFloat($("amount").value), name = $("name").value.trim();
@@ -161,9 +184,27 @@ $("add").onclick = () => {
   save(); $("name").value = ""; $("amount").value = ""; $("addMsg").textContent = "Entry added.";
   $("month").value = $("date").value.slice(0,7); render();
 };
+const later = e => entries.filter(x => x.id !== e.id && x.rec && x.type === e.type && x.name === e.name && x.date.slice(0,7) > e.date.slice(0,7));
 $("rows").onclick = ev => {
-  const id = ev.target.dataset.id;
-  if (id && confirm("Delete this entry?")) { entries = entries.filter(e => e.id !== id); save(); render(); }
+  const d = ev.target.dataset, e = entries.find(x => x.id === (d.id || d.edit || d.rec));
+  if (!e) return;
+  if (d.rec) { e.rec = !e.rec; save(); render(); return; }
+  if (d.id) {
+    if (!confirm("Delete this entry?")) return;
+    const L = e.rec ? later(e) : [];
+    const all = L.length && confirm("Also remove it from the " + L.length + " later month(s)?");
+    entries = entries.filter(x => x.id !== e.id && !(all && L.includes(x)));
+    save(); render(); return;
+  }
+  if (d.edit) {
+    const name = prompt("Description:", e.name); if (name === null) return;
+    const amt = parseFloat(prompt("Amount (RM):", e.amount)); if (!(amt > 0)) return;
+    const L = e.rec ? later(e) : [];
+    const all = L.length && confirm("Apply this change to the " + L.length + " later month(s) as well?");
+    if (all) L.forEach(x => { x.name = name.trim() || x.name; x.amount = amt; });
+    e.name = name.trim() || e.name; e.amount = amt;
+    save(); render();
+  }
 };
 function shift(n){ const [y,m] = month().split("-").map(Number); const d = new Date(y, m-1+n, 1); $("month").value = iso(d).slice(0,7); $("date").value = $("month").value + "-01"; render(); }
 $("prev").onclick = () => shift(-1); $("next").onclick = () => shift(1); $("month").onchange = render;

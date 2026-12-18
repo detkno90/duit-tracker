@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Duit Tracker</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f6f4a">
 <style>
 :root{--bg:#f3f5f0;--card:#fff;--ink:#1d2a24;--mute:#6a766f;--line:#dde3dc;--green:#1f6f4a;--red:#b4432f;--amber:#b7791f;--blue:#2c5f8a}
 @media (prefers-color-scheme:dark){:root{--bg:#141a17;--card:#1d2621;--ink:#e8efe9;--mute:#93a198;--line:#2d3933;--green:#4fbf8a;--red:#e8806c;--amber:#e0ad4f;--blue:#7fb3de}}
@@ -46,7 +50,7 @@ details summary{cursor:pointer;font:700 17px Georgia,serif}
 <body>
 <main>
 <header>
-  <h1>Duit Tracker</h1>
+  <h1 style="display:flex;align-items:center;gap:10px"><img src="icon.svg" alt="" width="40" height="40" style="border-radius:10px">Duit Tracker</h1>
   <div class="row">
     <button class="ghost" id="prev" aria-label="Previous month">‹</button>
     <input type="month" id="month" style="width:auto">

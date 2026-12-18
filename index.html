@@ -199,7 +199,10 @@ const hdr = () => ({Authorization:"Bearer " + cfg.gTok, Accept:"application/vnd.
 const ready = () => {
   ["gOwner","gRepo","gPath","gTok"].forEach(id => cfg[id] = $(id).value.trim());
   try { localStorage.setItem(CFG, JSON.stringify(cfg)); } catch(e){}
-  return cfg.gOwner && cfg.gRepo && cfg.gTok ? true : (sm("Fill in username, repository and token first."), false);
+  if (!(cfg.gOwner && cfg.gRepo && cfg.gTok)) return sm("Fill in username, repository and token first."), false;
+  if (/[^\x21-\x7e]/.test(cfg.gTok)) return sm("The token has a space or odd character in it. Delete it and paste it again."), false;
+  if (/[\/:@\s]/.test(cfg.gOwner + cfg.gRepo)) return sm("Enter just the plain username and repository name, not a link or email."), false;
+  return true;
 };
 const why = async r => { let t = ""; try { t = (await r.json()).message || ""; } catch(e){} return " (" + r.status + (t ? ": " + t : "") + ")"; };
 $("push").onclick = async () => {
@@ -209,7 +212,7 @@ $("push").onclick = async () => {
     const body = {message:"Update records " + iso(today), content: btoa(unescape(encodeURIComponent(JSON.stringify(entries, null, 2)))), sha};
     const p = await fetch(api(), {method:"PUT", headers:hdr(), body:JSON.stringify(body)});
     sm(p.ok ? "Saved to GitHub." : "GitHub refused the save" + await why(p));
-  } catch(e) { sm("Network error. Try again."); }
+  } catch(e) { sm("Request failed: " + (e && e.message ? e.message : e)); }
 };
 $("pull").onclick = async () => {
   if (!ready()) return; sm("Loading…");
@@ -218,7 +221,7 @@ $("pull").onclick = async () => {
     if (!r.ok) { sm("Could not load" + await why(r)); return; }
     const d = JSON.parse(decodeURIComponent(escape(atob((await r.json()).content.replace(/\n/g,"")))));
     if (confirm("Replace current entries with " + d.length + " entries from GitHub?")) { entries = d; save(); render(); sm("Loaded from GitHub."); }
-  } catch(e) { sm("Could not read the file from GitHub."); }
+  } catch(e) { sm("Request failed: " + (e && e.message ? e.message : e)); }
 };
 render();
 </script>
